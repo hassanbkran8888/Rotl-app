@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>توزيع الروتي</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172033;background:#f3f5f8}
+*{box-sizing:border-box}body{margin:0;padding:16px}.wrap{max-width:1050px;margin:auto}
+h1{text-align:center;font-size:25px;margin:8px 0 18px}
+.panel{background:white;border:1px solid #e1e6ee;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 2px 8px #18243a0a}
+.top{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:13px;color:#586477;margin-bottom:6px}
+input{width:100%;min-width:0;padding:10px;border:1px solid #ccd4df;border-radius:9px;font-size:16px;background:#fff;color:#172033}
+input[type=number]{text-align:center}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+.metric{background:#f1f5f9;padding:12px;border-radius:12px}.metric small{display:block;color:#667085}.metric strong{font-size:22px;display:block;margin-top:4px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{border:0;border-radius:10px;padding:11px 15px;font-size:15px;font-weight:bold;cursor:pointer;background:#1458a6;color:white}
+button.secondary{background:#e8eef6;color:#183653}button.danger{background:#fff0f0;color:#a32222}
+button:disabled{opacity:.5;cursor:not-allowed}
+.voice{background:#087b58}.voice.recording{background:#b42318}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:780px}
+th,td{border-bottom:1px solid #e7ebf0;padding:7px;text-align:center}
+th{font-size:13px;background:#f7f9fb;color:#445064}
+td:first-child,th:first-child{width:42px}
+td input{padding:8px;font-size:14px}
+td .name{min-width:125px}
+tfoot td{font-weight:bold;background:#f7f9fb}
+.note{font-size:13px;color:#687386;line-height:1.7}
+#status{font-size:13px;margin-top:9px;color:#526174;min-height:20px}
+@media(max-width:600px){body{padding:9px}.top{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}.metric:last-child{grid-column:span 2}h1{font-size:22px}}
+</style>
+</head>
+<body><div class="wrap">
+<h1>🍞 سجل توزيع الروتي اليومي</h1>
+<div class="panel">
+ <div class="top">
+  <div><label for="day">التاريخ</label><input id="day" type="date"></div>
+  <div><label for="daily">كمية اليوم (حبة)</label><input id="daily" type="number" min="0" value="500"></div>
+ </div>
+ <div class="metrics">
+  <div class="metric"><small>إجمالي الموزع</small><strong id="distributed">0</strong></div>
+  <div class="metric"><small>المتبقي من كمية اليوم</small><strong id="remaining">500</strong></div>
+  <div class="metric"><small>إجمالي التحصيل</small><strong id="collection">0 ريال</strong></div>
+ </div>
+ <div class="actions">
+  <button id="voice" class="voice">🎙️ ابدأ الإملاء الصوتي</button>
+  <button id="stop" class="secondary" disabled>إيقاف التسجيل</button>
+  <button id="save" class="secondary">حفظ البيانات</button>
+  <button id="export" class="secondary">تصدير CSV</button>
+ </div>
+ <div id="status">للصوت: قل مثلاً «عميل أحمد، فرنسي 20، رطيب 10، مدور 15». كل جملة تُسجّل في الصف التالي الفارغ.</div>
+</div>
+<div class="panel">
+ <h3 style="margin:0 0 10px">بيانات العملاء (20 عميل)</h3>
+ <div class="tablewrap"><table>
+ <thead><tr><th>#</th><th>اسم العميل</th><th>فرنسي</th><th>رطيب</th><th>مدور</th><th>الكمية</th><th>التالف</th><th>مبلغ التحصيل</th></tr></thead>
+ <tbody id="rows"></tbody>
+ <tfoot><tr><td colspan="5">الإجمالي</td><td id="sumqty">0</td><td id="sumdamage">0</td><td id="sumcash">0 ريال</td></tr></tfoot>
+ </table></div>
+ <p class="note">سعر جميع الأصناف 90 ريال للحبة. التحصيل = (الفرنسي + الرطيب + المدور − التالف) × 90. أدخل التالف ضمن عدد حبات العميل، ولا يمكن أن يتجاوز التالف إجمالي كميته.</p>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const fields=['name','f','r','m','damage'];
+const rows=[];
+const arabicDigits=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+function makeRows(){
+ const body=$('rows');
+ for(let i=0;i<20;i++){
+  const tr=document.createElement('tr');tr.dataset.i=i;
+  tr.innerHTML=`<td>${i+1}</td>
+   <td><input class="name" aria-label="اسم العميل ${i+1}" placeholder="اسم العميل"></td>
+   <td><input type="number" min="0" step="1" aria-label="فرنسي"></td>
+   <td><input type="number" min="0" step="1" aria-label="رطيب"></td>
+   <td><input type="number" min="0" step="1" aria-label="مدور"></td>
+   <td class="qty">0</td>
+   <td><input type="number" min="0" step="1" aria-label="التالف"></td>
+   <td class="cash">0</td>`;
+  body.appendChild(tr);rows.push(tr);
+  tr.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',update));
+ }
+}
+function val(tr,n){return Math.max(0,Number(tr.querySelectorAll('input')[n].value)||0)}
+function update(){
+ let total=0,damage=0,cash=0;
+ rows.forEach(tr=>{
+  const q=val(tr,1)+val(tr,2)+val(tr,3),d=val(tr,4);
+  const net=Math.max(0,q-d),c=net*90;
+  tr.querySelector('.qty').textContent=q.toLocaleString('en-US');
+  tr.querySelector('.cash').textContent=c.toLocaleString('en-US');
+  total+=q;damage+=d;cash+=c;
+ });
+ const daily=Math.max(0,Number($('daily').value)||0),left=daily-total;
+ $('distributed').textContent=total.toLocaleString('en-US');
+ $('remaining').textContent=left.toLocaleString('en-US');
+ $('remaining').style.color=left<0?'#b42318':'#087b58';
+ $('collection').textContent=cash.toLocaleString('en-US')+' ريال';
+ $('sumqty').textContent=total.toLocaleString('en-US');
+ $('sumdamage').textContent=damage.toLocaleString('en-US');
+ $('sumcash').textContent=cash.toLocaleString('en-US')+' ريال';
+}
+function getData(){return {date:$('day').value,daily:$('daily').value,rows:rows.map(tr=>Array.from(tr.querySelectorAll('input')).map(x=>x.value))}}
+function loadData(data){if(!data)return;$('day').value=data.date||$('day').value;$('daily').value=data.daily??500;(data.rows||[]).forEach((r,i)=>{if(rows[i])rows[i].querySelectorAll('input').forEach((x,j)=>x.value=r[j]||'')});update()}
+function save(){localStorage.setItem('roti-distribution-v1',JSON.stringify(getData()));$('status').textContent='تم حفظ البيانات على هذا الجهاز.'}
+function nextRow(){return rows.find(tr=>!tr.querySelector('.name').value.trim() && ![1,2,3,4].some(n=>val(tr,n)>0)) || rows.find(tr=>!tr.dataset.voiceUsed)}
+function parseSpeech(raw){
+ let s=arabicDigits(raw.toLowerCase()).replace(/[،,؛;]/g,' ').replace(/\s+/g,' ').trim();
+ const numberAfter=(names)=>{const re=new RegExp('(?:'+names.join('|')+')\\s*(\\d+)');const m=s.match(re);return m?m[1]:''};
+ const f=numberAfter(['فرنسي','فرنساوي']),r=numberAfter(['رطيب','طري']),m=numberAfter(['مدور','مدوّر']),d=numberAfter(['تالف','التالف']);
+ let name=s.replace(/(?:عميل|العميل)/g,' ').replace(/(?:فرنسي|فرنساوي|رطيب|طري|مدور|مدوّر|تالف|التالف)\s*\d+/g,' ').replace(/\d+/g,' ').trim();
+ name=name.replace(/^(هو|اسمه)\s*/,'').trim();
+ if(!name && !f && !r && !m && !d)return null;
+ return {name,f,r,m,d};
+}
+function fillFromSpeech(text){
+ const p=parseSpeech(text);if(!p)return;
+ let tr=p.name ? rows.find(x=>x.querySelector('.name').value.trim()===p.name) : null;
+ if(!tr)tr=rows.find(x=>x.dataset.voiceUsed!=='1' && !x.querySelector('.name').value.trim() && ![1,2,3,4].some(n=>val(x,n)>0));
+ if(!tr)tr=rows.find(x=>x.dataset.voiceUsed!=='1');
+ if(!tr){$('status').textContent='اكتملت صفوف العملاء العشرين. احفظ البيانات أو امسح صفاً لإضافة المزيد.';return}
+ const ins=tr.querySelectorAll('input');
+ if(p.name)ins[0].value=p.name;
+ if(p.f)ins[1].value=p.f;if(p.r)ins[2].value=p.r;if(p.m)ins[3].value=p.m;if(p.d)ins[4].value=p.d;
+ tr.dataset.voiceUsed='1';update();
+ $('status').textContent='تم إدخال: '+(p.name||'العميل')+' — راجع الصف قبل الاعتماد.';
+}
+let recognition=null;
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SpeechRecognition){
+ recognition=new SpeechRecognition();recognition.lang='ar-SA';recognition.continuous=true;recognition.interimResults=false;
+ recognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)fillFromSpeech(e.results[i][0].transcript)};
+ recognition.onerror=e=>$('status').textContent='تعذر التعرف على الصوت: '+e.error+'. يمكنك الإدخال بالكتابة.';
+ recognition.onend=()=>{$('voice').classList.remove('recording');$('voice').textContent='🎙️ ابدأ الإملاء الصوتي';$('stop').disabled=true};
+ $('voice').onclick=()=>{try{recognition.start();$('voice').classList.add('recording');$('voice').textContent='● التسجيل يعمل';$('stop').disabled=false;$('status').textContent='تحدث الآن. قل بيانات كل عميل في جملة مستقلة.'}catch(e){$('status').textContent='التسجيل يعمل بالفعل أو تعذر تشغيله.'}};
+ $('stop').onclick=()=>recognition.stop();
+}else{$('voice').disabled=true;$('status').textContent='المتصفح لا يدعم الإملاء الصوتي هنا. افتح الملف في Chrome مع اتصال بالإنترنت، أو استخدم الإدخال بالكتابة.'}
+$('daily').addEventListener('input',update);
+$('save').onclick=save;
+$('export').onclick=()=>{
+ const header=['اسم العميل','فرنسي','رطيب','مدور','الكمية','التالف','مبلغ التحصيل'];
+ const data=rows.map(tr=>{const a=Array.from(tr.querySelectorAll('input')).map(x=>x.value);const q=val(tr,1)+val(tr,2)+val(tr,3);return [a[0],a[1],a[2],a[3],q,a[4],Math.max(0,q-val(tr,4))*90]});
+ const csv=[['التاريخ', $('day').value],[],header,...data].map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+ const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='توزيع-الروتي-'+$('day').value+'.csv';a.click();URL.revokeObjectURL(url);
+};
+makeRows();$('day').value=new Date().toISOString().slice(0,10);
+loadData(JSON.parse(localStorage.getItem('roti-distribution-v1')||'null'));update();
+</script></body></html>
